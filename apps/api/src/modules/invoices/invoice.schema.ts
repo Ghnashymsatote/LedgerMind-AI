@@ -8,7 +8,7 @@ export const invoiceFilters = z.strictObject({
   pageSize: z.string().regex(/^[1-9]\d*$/).transform(Number).pipe(z.number().int().max(100)).default(20),
   search: z.string().trim().max(120).optional(),
   supplierId: z.uuid().optional(),
-  status: z.enum(["UPLOADED", "PROCESSING", "NEEDS_REVIEW", "EXTRACTION_FAILED"]).optional(),
+  status: z.enum(["UPLOADED", "PROCESSING", "NEEDS_REVIEW", "EXTRACTION_FAILED", "APPROVED", "REJECTED"]).optional(),
 });
 export type InvoiceFilters = z.infer<typeof invoiceFilters>;
 
@@ -22,7 +22,17 @@ const invoiceLine = z.strictObject({
   cgstAmount: nullableMoney, sgstAmount: nullableMoney, igstAmount: nullableMoney,
   totalAmount: nullableMoney,
 });
+const version = z.number().int().positive().max(2147483646);
+
+export const invoiceReview = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("approve"), version }),
+  z.strictObject({ action: z.literal("reject"), version, reason: z.string().trim().min(1).max(500) }),
+  z.strictObject({ action: z.literal("reopen"), version }),
+]);
+export type InvoiceReview = z.infer<typeof invoiceReview>;
+
 export const invoiceCorrection = z.strictObject({
+  version,
   invoiceNumber: nullableText,
   invoiceDate: z.iso.date().nullable(),
   supplierGstin: z.string().trim().regex(/^[0-9A-Z]{15}$/).nullable(),

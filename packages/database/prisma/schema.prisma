@@ -25,6 +25,7 @@ model User {
   createdAt    DateTime  @default(now())
   sessions     Session[]
   invoices     Invoice[]
+  invoiceReviewEvents InvoiceReviewEvent[]
 }
 
 model Session {
@@ -50,6 +51,8 @@ enum InvoiceStatus {
   PROCESSING
   NEEDS_REVIEW
   EXTRACTION_FAILED
+  APPROVED
+  REJECTED
 }
 
 enum ExtractionStatus {
@@ -68,6 +71,10 @@ model Invoice {
   storageKey   String        @unique
   uploadedAt   DateTime      @default(now())
   status       InvoiceStatus @default(UPLOADED)
+  version       Int           @default(1)
+  documentHash  String?
+  approvedDocumentHash String? @unique
+  approvedNumberKey String?
   invoiceNumber String?
   invoiceDate   DateTime?     @db.Date
   supplierGstin String?
@@ -86,6 +93,9 @@ model Invoice {
   uploadedBy   User          @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
   lines        InvoiceLine[]
   extractionRuns ExtractionRun[]
+  reviewEvents InvoiceReviewEvent[]
+
+  @@unique([supplierId, approvedNumberKey])
 
   @@index([uploadedAt, id])
   @@index([supplierId, uploadedAt, id])
@@ -124,4 +134,27 @@ model ExtractionRun {
   invoice     Invoice          @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
 
   @@index([invoiceId, startedAt])
+}
+
+enum InvoiceReviewAction {
+  CORRECTED
+  APPROVED
+  REJECTED
+  REOPENED
+}
+
+model InvoiceReviewEvent {
+  id             String              @id @default(uuid()) @db.Uuid
+  invoiceId      String              @db.Uuid
+  actorId        String              @db.Uuid
+  action         InvoiceReviewAction
+  invoiceVersion Int
+  reason         String?
+  snapshot       Json?
+  createdAt      DateTime            @default(now())
+  invoice        Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  actor          User                @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, createdAt])
+  @@index([actorId])
 }

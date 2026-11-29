@@ -1,6 +1,6 @@
 import { pipeline } from "node:stream/promises";
 import type { Request, Response } from "express";
-import { fileOptions, invoiceCorrection, invoiceFilters, invoiceId, uploadFields } from "./invoice.schema.js";
+import { fileOptions, invoiceCorrection, invoiceFilters, invoiceId, invoiceReview, uploadFields } from "./invoice.schema.js";
 import type { InvoiceService } from "./invoice.service.js";
 
 export function createInvoiceController(invoices: InvoiceService, maxBytes: number) {
@@ -59,10 +59,25 @@ export function createInvoiceController(invoices: InvoiceService, maxBytes: numb
       const body = invoiceCorrection.safeParse(request.body);
       if (!id.success) { response.status(404).json({ error: "Invoice not found." }); return; }
       if (!body.success) { response.status(400).json({ error: "Check the invoice fields and decimal formats." }); return; }
-      const result = await invoices.save(id.data, body.data);
+      const result = await invoices.save(id.data, response.locals.user.id, body.data);
       if (result.outcome === "missing") response.status(404).json({ error: "Invoice not found." });
-      else if (result.outcome === "conflict") response.status(409).json({ error: "Only invoices needing review can be edited." });
+      else if (result.outcome === "conflict") response.status(409).json({ error: "This invoice changed or is no longer open for editing. Reload it and try again." });
       else response.json(result.invoice);
+    },
+
+    async review(request: Request<{ id: string }>, response: Response) {
+      const id = invoiceId.safeParse(request.params.id);
+      if (!id.success) { response.status(404).json({ error: "Invoice not found." }); return; }
+      const body = invoiceReview.safeParse(request.body);
+      if (!body.success) { response.status(400).json({ error: "Enter a valid review action, version and rejection reason when required." }); return; }
+      const result = await invoices.review(id.data, response.locals.user.id, body.data);
+      switch (result.outcome) {
+        case "missing": response.status(404).json({ error: "Invoice not found." }); break;
+        case "conflict": response.status(409).json({ error: "This invoice changed or the review action is no longer available. Reload it and try again." }); break;
+        case "duplicate": response.status(409).json({ error: "An approved invoice already uses this supplier and invoice number, or contains the same file." }); break;
+        case "invalid": response.status(422).json({ error: result.issues.join("\n") }); break;
+        case "reviewed": response.json(result.invoice); break;
+      }
     },
 
     async file(request: Request<{ id: string }>, response: Response) {

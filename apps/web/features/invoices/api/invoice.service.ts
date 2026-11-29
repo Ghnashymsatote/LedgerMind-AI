@@ -1,5 +1,5 @@
 import { apiClient } from "@/lib/api/api-client";
-import type { Invoice, InvoiceCorrection, InvoiceDetail, InvoiceFilters, InvoicePage } from "../types/invoice.types";
+import type { Invoice, InvoiceCorrection, InvoiceDetail, InvoiceFilters, InvoicePage, InvoiceReview } from "../types/invoice.types";
 
 export function getInvoices(filters: InvoiceFilters, signal?: AbortSignal) {
   const params = new URLSearchParams({ page: String(filters.page), pageSize: String(filters.pageSize) });
@@ -13,8 +13,12 @@ export function getInvoice(id: string, signal?: AbortSignal) {
   return apiClient.request<InvoiceDetail>(`/invoices/${encodeURIComponent(id)}`, { signal });
 }
 
-export function saveInvoice(id: string, data: InvoiceCorrection) {
+export function saveInvoice(id: string, data: InvoiceCorrection & { version: number }) {
   return apiClient.request<InvoiceDetail>(`/invoices/${encodeURIComponent(id)}`, { method: "PATCH", body: data });
+}
+
+export function submitInvoiceReview(id: string, review: InvoiceReview) {
+  return apiClient.request<InvoiceDetail>(`/invoices/${encodeURIComponent(id)}/review`, { method: "POST", body: review });
 }
 
 export function retryExtraction(id: string) {

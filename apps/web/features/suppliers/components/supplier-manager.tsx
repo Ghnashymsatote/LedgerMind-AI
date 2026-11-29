@@ -2,11 +2,12 @@
 
 import { AlertCircle, CheckCircle2, Plus, RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Alert, AlertDescription, AlertTitle } from "@ledgermind/ui/components/alert";
+import { Button } from "@ledgermind/ui/components/button";
+import { Card, CardContent, CardHeader } from "@ledgermind/ui/components/card";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@ledgermind/ui/components/sheet";
+import { PageHeader } from "@ledgermind/ui/components/page-header";
+import { Skeleton } from "@ledgermind/ui/components/skeleton";
 import { useCurrentUser } from "@/features/auth/hooks/use-current-user";
 import type { CurrentUser } from "@/features/auth/types/auth.types";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -66,10 +67,8 @@ function SupplierWorkspace({ user }: { user: CurrentUser }) {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div><h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Suppliers</h1><p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">Manage supplier records and maintain the accounting ledger mappings used for invoice processing.</p></div>
-        {admin && <Button className="w-full sm:w-auto" onClick={openCreate} disabled={disabled}><Plus />Add Supplier</Button>}
-      </div>
+      <PageHeader title="Suppliers" description="Manage supplier records and maintain the accounting ledger mappings used for invoice processing."
+        action={admin && <Button onClick={openCreate} disabled={disabled}><Plus />Add Supplier</Button>} />
 
       {notice && <div className="flex items-center gap-2 rounded-lg border border-emerald-600/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300" role="status"><CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />{notice}</div>}
       {list.isPending && <SupplierTableSkeleton />}
@@ -81,7 +80,7 @@ function SupplierWorkspace({ user }: { user: CurrentUser }) {
       {admin && (
         <Sheet open={sheetOpen} onOpenChange={changeSheetOpen}>
           <SheetContent className="w-full gap-0 p-0 sm:max-w-md" side="right">
-            <SheetHeader className="border-b px-4 py-5 pr-12"><SheetTitle>{editing ? "Edit supplier" : "Add supplier"}</SheetTitle><SheetDescription>{editing ? "Update the supplier record and its accounting ledger mapping." : "Create a supplier record and map it to the corresponding Tally ledger."}</SheetDescription></SheetHeader>
+            <SheetHeader className="border-b bg-muted/25 px-5 py-5 pr-12"><SheetTitle>{editing ? "Edit supplier" : "Add supplier"}</SheetTitle><SheetDescription>{editing ? "Update the supplier record and its accounting ledger mapping." : "Create a supplier record and map it to the corresponding Tally ledger."}</SheetDescription></SheetHeader>
             {editing && !detail.data ? (
               detail.isError ? (
                 <div className="p-4"><Alert variant="destructive"><AlertCircle /><AlertTitle>Supplier could not be loaded</AlertTitle><AlertDescription><p>{detail.error.message}</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void detail.refetch()} disabled={detail.isFetching}>Try again</Button></AlertDescription></Alert></div>
@@ -101,7 +100,7 @@ function SupplierPageSkeleton() {
 }
 
 function SupplierTableSkeleton() {
-  return <Card className="gap-0 overflow-hidden py-0" role="status" aria-label="Loading supplier records"><CardHeader className="gap-2 border-b px-6 py-5"><Skeleton className="h-5 w-36" /><Skeleton className="h-4 w-20" /></CardHeader><CardContent className="space-y-4 p-6">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="grid grid-cols-[minmax(8rem,1.2fr)_minmax(7rem,.8fr)_minmax(10rem,1fr)_5rem] gap-4"><Skeleton className="h-5" /><Skeleton className="h-5" /><Skeleton className="h-5" /><Skeleton className="h-5" /></div>)}</CardContent></Card>;
+  return <Card className="gap-0 overflow-hidden py-0" role="status" aria-label="Loading supplier records"><CardHeader className="gap-2 border-b px-6 py-5"><Skeleton className="h-5 w-36" /><Skeleton className="h-4 w-20" /></CardHeader><CardContent className="space-y-4 p-6">{Array.from({ length: 4 }).map((_, index) => <div key={index} className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)_minmax(0,1fr)] gap-4"><Skeleton className="h-5" /><Skeleton className="h-5" /><Skeleton className="h-5" /></div>)}</CardContent></Card>;
 }
 
 function SupplierFormSkeleton() {

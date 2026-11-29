@@ -7,8 +7,7 @@ export function useUploadInvoice(userId: string) {
   return useMutation({
     mutationFn: uploadInvoice,
     meta: { protected: true },
-    onSuccess(invoice) {
-      client.setQueryData(invoiceKeys.detail(userId, invoice.id), invoice);
+    onSuccess() {
       return client.invalidateQueries({ queryKey: invoiceKeys.lists(userId) });
     },
   });

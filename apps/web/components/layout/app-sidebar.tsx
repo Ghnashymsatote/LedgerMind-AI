@@ -4,7 +4,7 @@ import { FileText, Landmark, Users } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AccountMenu } from "@/components/layout/account-menu";
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarRail, useSidebar } from "@/components/ui/sidebar";
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from "@ledgermind/ui/components/sidebar";
 import type { CurrentUser } from "@/features/auth/types/auth.types";
 
 const navigation = [
@@ -17,16 +17,15 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
   const { setOpenMobile } = useSidebar();
 
   return (
-    <Sidebar collapsible="icon">
-      <SidebarHeader className="border-b border-sidebar-border">
+    <Sidebar variant="inset" collapsible="icon">
+      <SidebarHeader className="px-2.5 py-3">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton asChild className="h-10" tooltip="LedgerMind AI">
+            <SidebarMenuButton asChild className="h-10 px-1.5" tooltip="LedgerMind AI">
               <Link href="/invoices" onClick={() => setOpenMobile(false)}>
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground"><Landmark className="size-4" /></span>
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground"><Landmark className="size-4" /></span>
                 <span className="grid min-w-0 flex-1 text-left leading-tight">
                   <span className="truncate font-semibold">LedgerMind AI</span>
-                  <span className="truncate text-xs text-sidebar-foreground/65">Finance operations</span>
                 </span>
               </Link>
             </SidebarMenuButton>
@@ -54,8 +53,7 @@ export function AppSidebar({ user }: { user: CurrentUser }) {
           </SidebarGroup>
         </nav>
       </SidebarContent>
-      <SidebarFooter className="border-t border-sidebar-border"><AccountMenu user={user} /></SidebarFooter>
-      <SidebarRail />
+      <SidebarFooter className="border-t border-sidebar-border px-2.5 py-2"><AccountMenu user={user} /></SidebarFooter>
     </Sidebar>
   );
 }

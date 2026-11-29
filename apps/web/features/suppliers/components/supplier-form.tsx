@@ -3,11 +3,11 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Loader2 } from "lucide-react";
 import { Controller, useForm } from "react-hook-form";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SheetFooter } from "@/components/ui/sheet";
+import { Button } from "@ledgermind/ui/components/button";
+import { Input } from "@ledgermind/ui/components/input";
+import { Label } from "@ledgermind/ui/components/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ledgermind/ui/components/select";
+import { SheetFooter } from "@ledgermind/ui/components/sheet";
 import { supplierSchema } from "../schemas/supplier.schema";
 import type { Supplier, SupplierFormValues, SupplierInput } from "../types/supplier.types";
 
@@ -26,7 +26,7 @@ export function SupplierForm({ supplier, disabled, formError, onSave, onCancel }
 
   return (
     <form className="flex min-h-0 flex-1 flex-col" method="post" noValidate onSubmit={handleSubmit(onSave)}>
-      <div className="flex-1 space-y-5 overflow-y-auto px-4 py-5">
+      <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
         <div className="grid gap-2">
           <Label htmlFor="supplier-name">Supplier name</Label>
           <Input id="supplier-name" maxLength={120} aria-invalid={!!errors.name} aria-describedby={errors.name ? "supplier-name-error" : undefined} disabled={blocked} required autoFocus {...register("name")} />
@@ -54,7 +54,7 @@ export function SupplierForm({ supplier, disabled, formError, onSave, onCancel }
         </div>
         {formError && <div className="rounded-md border border-destructive/35 bg-destructive/5 px-3 py-2 text-sm text-destructive" role="alert">{formError}</div>}
       </div>
-      <SheetFooter className="border-t bg-background">
+      <SheetFooter className="border-t bg-muted/25 px-5">
         <Button type="button" variant="outline" disabled={blocked} onClick={onCancel}>Cancel</Button>
         <Button type="submit" disabled={blocked}>{blocked && <Loader2 className="animate-spin" aria-hidden="true" />}{blocked ? "Saving…" : supplier ? "Save changes" : "Add supplier"}</Button>
       </SheetFooter>

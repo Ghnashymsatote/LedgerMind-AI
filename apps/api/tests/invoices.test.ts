@@ -140,7 +140,7 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("invoice routes with PostgreSQ
     const correction = await fetch(`${base}/invoices/${invoice.id}`, {
       method: "PATCH", headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" },
       body: JSON.stringify({
-        invoiceNumber: "INV-100", invoiceDate: "2026-11-24", supplierGstin: "27AAPFU0939F1ZV",
+        version: extracted.version, invoiceNumber: "INV-100", invoiceDate: "2026-11-24", supplierGstin: "27AAPFU0939F1ZV",
         buyerName: "Example Buyer", buyerGstin: null, currency: "INR", taxableAmount: "1000.00",
         cgstAmount: "90.00", sgstAmount: "90.00", igstAmount: null, totalTax: "180.00",
         invoiceTotal: "1180.00", lines: [{ description: "Service", hsnSac: "9983", quantity: "1.0000",
@@ -174,4 +174,56 @@ describe.skipIf(process.env.RUN_DB_TESTS !== "1")("invoice routes with PostgreSQ
     expect(files).toHaveLength(2);
     expect(files).not.toContain("quarterly-statement.pdf");
   }, 15_000);
+
+  test("guards versioned review and records approval, rejection and reopening", async () => {
+    const originalBytes = Buffer.concat([pdf, Buffer.from("review source")]);
+    const duplicateBytes = Buffer.concat([pdf, Buffer.from("another source")]);
+    const [first, duplicate, sameFile] = await Promise.all([
+      upload(originalBytes), upload(duplicateBytes), upload(originalBytes),
+    ]);
+    expect([first.status, duplicate.status, sameFile.status]).toEqual([201, 201, 201]);
+    const [{ id }, { id: duplicateId }, { id: sameFileId }] = await Promise.all([first.json(), duplicate.json(), sameFile.json()]);
+    async function write(invoiceId: string, suffix: string, body: object, method = "POST") {
+      return fetch(`${base}/invoices/${invoiceId}${suffix}`, {
+        method, headers: { Origin: origin, Cookie: cookie, "Content-Type": "application/json" }, body: JSON.stringify(body),
+      });
+    }
+    const correction = {
+      version: 1, invoiceNumber: "REVIEW-100", invoiceDate: "2026-11-25",
+      supplierGstin: null, buyerName: "Buyer", buyerGstin: null, currency: "INR",
+      taxableAmount: "10.05", cgstAmount: null, sgstAmount: null, igstAmount: "1.81", totalTax: "1.81", invoiceTotal: "11.86",
+      lines: [{ description: "Service", hsnSac: null, quantity: "3", unitPrice: "3.35",
+        taxableAmount: "10.05", taxRate: "18", cgstAmount: null, sgstAmount: null, igstAmount: "1.81", totalAmount: "11.86" }],
+    };
+    const incomplete = await write(id, "/review", { action: "approve", version: 1 });
+    expect(incomplete.status).toBe(422);
+    expect((await incomplete.json()).error).toContain("Enter an invoice number.");
+    expect((await write(id, "", correction, "PATCH")).status).toBe(200);
+    expect((await write(duplicateId, "", { ...correction, invoiceNumber: " review-100 " }, "PATCH")).status).toBe(200);
+    expect((await write(sameFileId, "", { ...correction, invoiceNumber: "OTHER-100" }, "PATCH")).status).toBe(200);
+    expect((await write(id, "", correction, "PATCH")).status).toBe(409);
+    expect((await write(id, "/review", { action: "approve", version: 1 })).status).toBe(409);
+
+    const approval = await write(id, "/review", { action: "approve", version: 2 });
+    expect(approval.status).toBe(200);
+    expect(await approval.json()).toMatchObject({
+      status: "APPROVED", version: 3,
+      reviewEvents: [{ action: "APPROVED", invoiceVersion: 2, actor: { email } }, { action: "CORRECTED", invoiceVersion: 2 }],
+    });
+    const event = await db.invoiceReviewEvent.findFirstOrThrow({ where: { invoiceId: id, action: "APPROVED" } });
+    expect(event.snapshot).toMatchObject({ invoiceNumber: "REVIEW-100", invoiceTotal: "11.86", version: 2 });
+    expect((await write(id, "", { ...correction, version: 3 }, "PATCH")).status).toBe(409);
+    expect((await write(duplicateId, "/review", { action: "approve", version: 2 })).status).toBe(409);
+    expect((await write(sameFileId, "/review", { action: "approve", version: 2 })).status).toBe(409);
+    expect((await write(duplicateId, "/review", { action: "reject", version: 2, reason: " " })).status).toBe(400);
+    const rejection = await write(duplicateId, "/review", { action: "reject", version: 2, reason: "Duplicate copy" });
+    expect(await rejection.json()).toMatchObject({ status: "REJECTED", reviewEvents: [{ action: "REJECTED", reason: "Duplicate copy" }, {}] });
+
+    const reopened = await write(id, "/review", { action: "reopen", version: 3 });
+    expect(await reopened.json()).toMatchObject({ status: "NEEDS_REVIEW", version: 4 });
+    expect((await write(id, "", { ...correction, invoiceTotal: "11.85", version: 4 }, "PATCH")).status).toBe(200);
+    const invalid = await write(id, "/review", { action: "approve", version: 5 });
+    expect(invalid.status).toBe(422);
+    expect((await invalid.json()).error).toContain("Invoice total must equal taxable amount plus total tax.");
+  }, 20_000);
 });

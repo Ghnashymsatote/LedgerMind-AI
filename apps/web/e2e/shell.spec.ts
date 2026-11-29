@@ -26,7 +26,7 @@ test("desktop shell supports navigation, breadcrumbs, collapse, and account sign
   await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText("Invoices");
 
   await page.getByRole("button", { name: `Open account menu for ${email}` }).click();
-  await expect(page.getByText("Administrator", { exact: true })).toBeVisible();
+  await expect(page.getByRole("menu").getByText("Administrator", { exact: true })).toBeVisible();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(page).toHaveURL(/\/login$/);
 });

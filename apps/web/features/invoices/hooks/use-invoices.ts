@@ -1,8 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { getInvoice, getInvoices, retryExtraction, saveInvoice } from "../api/invoice.service";
+import { getInvoice, getInvoices, retryExtraction, saveInvoice, submitInvoiceReview } from "../api/invoice.service";
 import { invoiceKeys } from "../invoice.keys";
-import type { InvoiceFilters } from "../types/invoice.types";
-import type { InvoiceCorrection } from "../types/invoice.types";
+import type { InvoiceCorrection, InvoiceFilters, InvoiceReview } from "../types/invoice.types";
 
 export function useInvoices(userId: string, filters: InvoiceFilters) {
   return useQuery({
@@ -15,8 +14,19 @@ export function useInvoices(userId: string, filters: InvoiceFilters) {
 export function useSaveInvoice(userId: string, id: string) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (data: InvoiceCorrection) => saveInvoice(id, data),
+    mutationFn: (data: InvoiceCorrection & { version: number }) => saveInvoice(id, data),
     onSuccess: (invoice) => client.setQueryData(invoiceKeys.detail(userId, id), invoice),
+  });
+}
+
+export function useInvoiceReview(userId: string, id: string) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (review: InvoiceReview) => submitInvoiceReview(id, review),
+    onSuccess(invoice) {
+      client.setQueryData(invoiceKeys.detail(userId, id), invoice);
+      return client.invalidateQueries({ queryKey: invoiceKeys.lists(userId) });
+    },
   });
 }
 

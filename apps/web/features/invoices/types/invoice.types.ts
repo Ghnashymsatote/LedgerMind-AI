@@ -3,7 +3,7 @@ export type Invoice = {
   fileName: string;
   mimeType: "application/pdf" | "image/png" | "image/jpeg";
   sizeBytes: number;
-  status: "UPLOADED" | "PROCESSING" | "NEEDS_REVIEW" | "EXTRACTION_FAILED";
+  status: "UPLOADED" | "PROCESSING" | "NEEDS_REVIEW" | "EXTRACTION_FAILED" | "APPROVED" | "REJECTED";
   uploadedAt: string;
   supplier: { id: string; name: string };
   uploadedBy: { id: string; email: string };
@@ -15,7 +15,22 @@ export type InvoiceLine = {
   cgstAmount: string | null; sgstAmount: string | null; igstAmount: string | null; totalAmount: string | null;
 };
 
+export type InvoiceReviewEvent = {
+  id: string;
+  action: "CORRECTED" | "APPROVED" | "REJECTED" | "REOPENED";
+  invoiceVersion: number;
+  reason: string | null;
+  createdAt: string;
+  actor: { email: string };
+};
+
+export type InvoiceReview =
+  | { action: "approve" | "reopen"; version: number }
+  | { action: "reject"; version: number; reason: string };
+
 export type InvoiceDetail = Invoice & {
+  version: number;
+  reviewEvents: InvoiceReviewEvent[];
   invoiceNumber: string | null; invoiceDate: string | null; supplierGstin: string | null;
   buyerName: string | null; buyerGstin: string | null; currency: string;
   taxableAmount: string | null; cgstAmount: string | null; sgstAmount: string | null;

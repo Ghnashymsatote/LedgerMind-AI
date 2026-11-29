@@ -8,6 +8,11 @@ async function chooseTheme(page: import("@playwright/test").Page, theme: "Light"
 }
 
 test("persists explicit light and dark preferences", async ({ page }) => {
+  const renderErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" && /hydration|encountered a script tag/i.test(message.text())) renderErrors.push(message.text());
+  });
+  page.on("pageerror", (error) => renderErrors.push(error.message));
   await page.goto("/login");
 
   await chooseTheme(page, "Dark");
@@ -23,6 +28,7 @@ test("persists explicit light and dark preferences", async ({ page }) => {
 
   await page.reload();
   await expect(page.locator("html")).not.toHaveClass(/dark/);
+  expect(renderErrors).toEqual([]);
 });
 
 test("system mode follows changes to the operating-system preference", async ({ page }) => {

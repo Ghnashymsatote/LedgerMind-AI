@@ -1,6 +1,6 @@
 # LedgerMind AI
 
-LedgerMind AI helps small businesses review supplier invoice data before sending approved vouchers to Tally. This checkout includes authentication, supplier management, invoice intake, and Phase 2 AI-assisted invoice extraction and correction. The [approved blueprint](PROJECT_BLUEPRINT.md) defines the MVP.
+LedgerMind AI helps small businesses review supplier invoice data before sending approved vouchers to Tally. This checkout includes authentication, supplier management, invoice intake, and AI-assisted invoice extraction, correction, and Phase 3 invoice approval. The [approved blueprint](PROJECT_BLUEPRINT.md) defines the MVP.
 
 ## Start on Windows
 
@@ -100,6 +100,15 @@ GEMINI_MODEL=gemini-2.5-flash
 To test Gemini later, set `EXTRACTION_PROVIDER=gemini` and put `GEMINI_API_KEY` only in the local `.env` or a deployment secret store, then recreate `ai-service` and `api`. Never commit the key. Gemini output remains a proposal: missing or unclear values are null and must be reviewed. A failed or timed-out request changes the invoice to `EXTRACTION_FAILED`; use **Retry extraction** after restoring the service. Successful extractions cannot be retried, preventing accidental duplicate requests.
 
 The API keeps files in the private `invoice-files` Docker volume at `/var/lib/ledgermind/invoices`. PostgreSQL stores metadata and a random storage key. The API detects the file format from its bytes and uses the detected format for the displayed extension and response type. The normal Compose `down` command retains both data volumes. For API development outside Compose, set `INVOICE_STORAGE_DIR` to a private directory. The default is the ignored project-root `.invoice-files` directory when started through the API package scripts.
+
+## Review and approve an invoice
+
+1. Open an invoice in **Needs review**. Enter the invoice number, date, totals, and at least one line item, then select **Save corrections**.
+2. Select **Approve invoice** and confirm the saved version. The API checks the active supplier, the matching GSTIN when the supplier has a GSTIN on file, the line and invoice totals, and duplicates against approved invoices.
+3. Use **Reject invoice** to record a reason. Use **Reopen invoice** to return an approved or rejected invoice to review. Corrections made after reopening need a new approval.
+4. Find the actor, decision, time, and version in **Review history**. An approval also retains a snapshot of the reviewed values in PostgreSQL.
+
+Duplicate checks use the normalized invoice number for the selected supplier and the SHA-256 fingerprint of the original file. Monetary checks use exact decimal math. Line taxable amounts are calculated from quantity and unit price, with line tax rounded to two decimals. The current invoice model has no separate discount or rounding-adjustment fields. Concurrent writes to the same version return a conflict. Reload the invoice before retrying.
 
 ## Run development checks
 

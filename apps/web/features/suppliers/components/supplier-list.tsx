@@ -1,35 +1,67 @@
-import { MoreHorizontal, PackageOpen, Pencil } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { useState } from "react";
+import { MoreHorizontal, Pencil } from "lucide-react";
+import { Badge } from "@ledgermind/ui/components/badge";
+import { Button } from "@ledgermind/ui/components/button";
+import { Card, CardContent } from "@ledgermind/ui/components/card";
+import { DataTable, type ColumnDef } from "@ledgermind/ui/components/data-table";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@ledgermind/ui/components/dropdown-menu";
+import { NativeSelect } from "@ledgermind/ui/components/native-select";
+import { SearchInput } from "@ledgermind/ui/components/search-input";
 import type { Supplier } from "../types/supplier.types";
 
+const supplierColumns: ColumnDef<Supplier>[] = [
+  { accessorKey: "name", header: "Supplier", cell: ({ row }) => <div className="max-w-40 whitespace-normal sm:max-w-64"><span className="font-medium">{row.original.name}</span><span className="mt-1 block truncate text-xs text-muted-foreground sm:hidden">{row.original.tallyLedgerName}</span></div> },
+  { accessorKey: "taxId", header: "Tax ID", meta: { className: "hidden md:table-cell" }, cell: ({ row }) => <span className="text-muted-foreground">{row.original.taxId ?? "—"}</span> },
+  { accessorKey: "tallyLedgerName", header: "Tally ledger mapping", meta: { className: "hidden sm:table-cell" }, cell: ({ row }) => <span className="block max-w-72 whitespace-normal">{row.original.tallyLedgerName}</span> },
+  {
+    accessorKey: "status",
+    header: "Status",
+    cell: ({ row }) => {
+      const active = row.original.status === "ACTIVE";
+      return <Badge variant={active ? "secondary" : "outline"} className={active ? "bg-success/10 text-success" : "text-muted-foreground"}><span aria-hidden="true" className={active ? "size-1.5 rounded-full bg-success" : "size-1.5 rounded-full bg-muted-foreground"} />{active ? "Active" : "Inactive"}</Badge>;
+    },
+  },
+];
+
 export function SupplierList({ suppliers, disabled, onEdit }: { suppliers: Supplier[]; disabled: boolean; onEdit?: (id: string) => void }) {
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState("");
+  const query = search.trim().toLowerCase();
+  const shown = suppliers.filter((supplier) => (!status || supplier.status === status) &&
+    [supplier.name, supplier.taxId, supplier.tallyLedgerName].some((value) => value?.toLowerCase().includes(query)));
+  const columns: ColumnDef<Supplier>[] = onEdit ? [...supplierColumns, {
+    id: "actions",
+    header: () => <span className="sr-only">Actions</span>,
+    meta: { className: "px-2 sm:px-4" },
+    cell: ({ row: { original: supplier } }) => (
+      <div className="text-right">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={`Open actions for ${supplier.name}`}><MoreHorizontal /></Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => onEdit(supplier.id)}><Pencil />Edit supplier</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    ),
+  }] : supplierColumns;
+
   return (
     <Card className="gap-0 overflow-hidden py-0">
-      <CardHeader className="border-b px-5 py-5 sm:px-6"><CardTitle>Supplier directory</CardTitle><CardDescription>{suppliers.length} {suppliers.length === 1 ? "supplier" : "suppliers"}</CardDescription></CardHeader>
-      {suppliers.length === 0 ? (
-        <CardContent className="grid min-h-64 place-items-center px-6 py-12 text-center"><div className="max-w-sm"><span className="mx-auto mb-4 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground"><PackageOpen className="size-5" aria-hidden="true" /></span><h2 className="font-semibold">No suppliers yet</h2><p className="mt-1 text-sm text-muted-foreground">Supplier records and their accounting ledger mappings will appear here.</p></div></CardContent>
-      ) : (
-        <Table aria-label="Supplier records">
-          <TableHeader className="bg-muted/40"><TableRow className="hover:bg-transparent"><TableHead>Supplier</TableHead><TableHead>Tax ID</TableHead><TableHead>Tally ledger mapping</TableHead><TableHead>Status</TableHead>{onEdit && <TableHead className="w-16 text-right"><span className="sr-only">Actions</span></TableHead>}</TableRow></TableHeader>
-          <TableBody>
-            {suppliers.map((supplier) => (
-              <TableRow key={supplier.id}>
-                <TableCell className="max-w-64 whitespace-normal font-medium text-foreground">{supplier.name}</TableCell>
-                <TableCell className="text-muted-foreground">{supplier.taxId ?? "—"}</TableCell>
-                <TableCell className="max-w-72 whitespace-normal">{supplier.tallyLedgerName}</TableCell>
-                <TableCell><Badge variant={supplier.status === "ACTIVE" ? "secondary" : "outline"} className={supplier.status === "ACTIVE" ? "border-emerald-600/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400" : "text-muted-foreground"}><span className={supplier.status === "ACTIVE" ? "size-1.5 rounded-full bg-emerald-500" : "size-1.5 rounded-full bg-muted-foreground/60"} aria-hidden="true" />{supplier.status === "ACTIVE" ? "Active" : "Inactive"}</Badge></TableCell>
-                {onEdit && (
-                  <TableCell className="text-right"><DropdownMenu><DropdownMenuTrigger asChild><Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={`Open actions for ${supplier.name}`}><MoreHorizontal /></Button></DropdownMenuTrigger><DropdownMenuContent align="end"><DropdownMenuItem onSelect={() => onEdit(supplier.id)}><Pencil />Edit supplier</DropdownMenuItem></DropdownMenuContent></DropdownMenu></TableCell>
-                )}
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      )}
+      <CardContent className="flex flex-wrap items-center gap-2 border-b p-3 sm:px-4">
+        <SearchInput aria-label="Search suppliers" placeholder="Search suppliers" value={search}
+          onChange={(event) => setSearch(event.target.value)} />
+        <NativeSelect aria-label="Filter suppliers by status" value={status} onChange={(event) => setStatus(event.target.value)}>
+          <option value="">All statuses</option>
+          <option value="ACTIVE">Active</option>
+          <option value="INACTIVE">Inactive</option>
+        </NativeSelect>
+      </CardContent>
+      <DataTable columns={columns} data={shown} label="Supplier records" emptyMessage={suppliers.length ? "No suppliers match these filters." : "No suppliers yet"} />
+      <p className="border-t px-4 py-3 text-xs tabular-nums text-muted-foreground" aria-live="polite">
+        {shown.length === suppliers.length ? suppliers.length : shown.length + " of " + suppliers.length} {suppliers.length === 1 ? "supplier" : "suppliers"}
+      </p>
     </Card>
   );
 }
