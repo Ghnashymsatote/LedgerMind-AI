@@ -10,7 +10,8 @@ export const extractionResult = z.object({
   provider: z.string(), model: z.string(), supplier_name: value, supplier_gstin: value,
   buyer_name: value, buyer_gstin: value, invoice_number: value, invoice_date: value,
   currency: value, taxable_amount: value, cgst_amount: value, sgst_amount: value,
-  igst_amount: value, total_tax: value, invoice_total: value, lines: z.array(line),
+  igst_amount: value, total_tax: value, invoice_total: value,
+  discount_amount: value.optional(), rounding_adjustment: value.optional(), lines: z.array(line),
   warnings: z.array(z.string()),
 });
 export type ExtractionResult = z.infer<typeof extractionResult>;

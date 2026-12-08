@@ -8,17 +8,19 @@ import { Input } from "@ledgermind/ui/components/input";
 import { Label } from "@ledgermind/ui/components/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ledgermind/ui/components/select";
 import { SheetFooter } from "@ledgermind/ui/components/sheet";
+import { SupplierLedgerPicker } from "@/features/tally/components/supplier-ledger-picker";
 import { supplierSchema } from "../schemas/supplier.schema";
 import type { Supplier, SupplierFormValues, SupplierInput } from "../types/supplier.types";
 
-export function SupplierForm({ supplier, disabled, formError, onSave, onCancel }: {
+export function SupplierForm({ supplier, userId, disabled, formError, onSave, onCancel }: {
   supplier?: Supplier;
+  userId: string;
   disabled: boolean;
   formError?: string | null;
   onSave: (input: SupplierInput) => Promise<void>;
   onCancel: () => void;
 }) {
-  const { control, register, handleSubmit, formState: { errors, isSubmitting } } = useForm<SupplierFormValues, unknown, SupplierInput>({
+  const { control, register, handleSubmit, setValue, formState: { errors, isSubmitting } } = useForm<SupplierFormValues, unknown, SupplierInput>({
     resolver: zodResolver(supplierSchema),
     defaultValues: { name: supplier?.name ?? "", taxId: supplier?.taxId ?? "", tallyLedgerName: supplier?.tallyLedgerName ?? "", status: supplier?.status ?? "ACTIVE" },
   });
@@ -37,10 +39,13 @@ export function SupplierForm({ supplier, disabled, formError, onSave, onCancel }
           <Input id="supplier-tax-id" maxLength={64} aria-invalid={!!errors.taxId} aria-describedby={errors.taxId ? "supplier-tax-id-error" : "supplier-tax-id-help"} disabled={blocked} {...register("taxId")} />
           {errors.taxId ? <p id="supplier-tax-id-error" className="text-sm text-destructive">{errors.taxId.message}</p> : <p id="supplier-tax-id-help" className="text-xs text-muted-foreground">GSTIN, VAT ID, or another supplier tax identifier.</p>}
         </div>
-        <div className="grid gap-2">
+        <div className="grid gap-2 rounded-lg border bg-muted/35 p-3">
           <Label htmlFor="supplier-ledger">Tally ledger name</Label>
           <Input id="supplier-ledger" maxLength={160} aria-invalid={!!errors.tallyLedgerName} aria-describedby={errors.tallyLedgerName ? "supplier-ledger-error" : "supplier-ledger-help"} disabled={blocked} required {...register("tallyLedgerName")} />
           {errors.tallyLedgerName ? <p id="supplier-ledger-error" className="text-sm text-destructive">{errors.tallyLedgerName.message}</p> : <p id="supplier-ledger-help" className="text-xs text-muted-foreground">The exact supplier ledger used in Tally.</p>}
+          <SupplierLedgerPicker userId={userId} disabled={blocked} onSelect={(name) => {
+            setValue("tallyLedgerName", name, { shouldDirty: true, shouldValidate: true });
+          }} />
         </div>
         <div className="grid gap-2">
           <Label htmlFor="supplier-status">Status</Label>

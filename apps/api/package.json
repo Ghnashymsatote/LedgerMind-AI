@@ -6,6 +6,8 @@
     "user:create": "tsx src/create-user.ts",
     "dev": "tsx watch src/server.ts",
     "start": "node dist/server.js",
+    "worker:dev": "tsx src/tally-worker.ts",
+    "worker:start": "node dist/tally-worker.js",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -13,8 +15,11 @@
   },
   "dependencies": {
     "@ledgermind/database": "workspace:*",
+    "bullmq": "6.7.10",
     "express": "5.2.1",
     "express-rate-limit": "8.3.1",
+    "fast-xml-parser": "5.12.1",
+    "ioredis": "5.8.2",
     "multer": "2.5.0",
     "zod": "4.3.6"
   },

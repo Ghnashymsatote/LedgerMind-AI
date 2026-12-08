@@ -2,18 +2,16 @@
 
 import * as React from "react";
 
-const MOBILE_BREAKPOINT = 768;
+const mobileQuery = "(width < 48rem)";
+
+function subscribe(onChange: () => void) {
+  const media = window.matchMedia(mobileQuery);
+  media.addEventListener("change", onChange);
+  return () => media.removeEventListener("change", onChange);
+}
 
 export function useIsMobile() {
-  const [isMobile, setIsMobile] = React.useState(false);
-
-  React.useEffect(() => {
-    const media = window.matchMedia(`(max-width: ${MOBILE_BREAKPOINT - 1}px)`);
-    const update = () => setIsMobile(media.matches);
-    update();
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
-  }, []);
-
-  return isMobile;
+  return React.useSyncExternalStore<boolean | undefined>(
+    subscribe, () => window.matchMedia(mobileQuery).matches, () => undefined,
+  );
 }

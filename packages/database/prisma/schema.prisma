@@ -26,6 +26,9 @@ model User {
   sessions     Session[]
   invoices     Invoice[]
   invoiceReviewEvents InvoiceReviewEvent[]
+  tallyAttempts TallyPurchaseAttempt[]
+  tallySyncJobs TallySyncJob[]
+  tallyVerificationChecks TallyVerificationCheck[]
 }
 
 model Session {
@@ -87,6 +90,8 @@ model Invoice {
   igstAmount    Decimal?      @db.Decimal(18, 2)
   totalTax      Decimal?      @db.Decimal(18, 2)
   invoiceTotal  Decimal?      @db.Decimal(18, 2)
+  discountAmount Decimal?    @db.Decimal(18, 2)
+  roundingAdjustment Decimal? @db.Decimal(18, 2)
   extractionWarnings Json?
   extractionConfidence Json?
   supplier     Supplier      @relation(fields: [supplierId], references: [id], onDelete: Restrict)
@@ -94,6 +99,8 @@ model Invoice {
   lines        InvoiceLine[]
   extractionRuns ExtractionRun[]
   reviewEvents InvoiceReviewEvent[]
+  tallyAttempts TallyPurchaseAttempt[]
+  tallySyncJobs TallySyncJob[]
 
   @@unique([supplierId, approvedNumberKey])
 
@@ -157,4 +164,82 @@ model InvoiceReviewEvent {
 
   @@index([invoiceId, createdAt])
   @@index([actorId])
+}
+
+enum TallyPurchaseStatus {
+  PENDING
+  CREATED
+  REJECTED
+  UNKNOWN
+}
+
+model TallyPurchaseAttempt {
+  id             String              @id @db.Uuid
+  invoiceId      String              @db.Uuid
+  actorId        String              @db.Uuid
+  invoiceVersion Int
+  company        String
+  party          String
+  reference      String
+  referenceKey   String
+  voucherDate    String
+  status         TallyPurchaseStatus @default(PENDING)
+  code           String?
+  voucherId      String?
+  createdAt      DateTime            @default(now())
+  finishedAt     DateTime?
+  invoice        Invoice             @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  actor          User                @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  verificationChecks TallyVerificationCheck[]
+
+  @@index([invoiceId, createdAt, id])
+  @@index([actorId])
+}
+
+enum TallyVerificationOutcome {
+  VOUCHER_FOUND
+  NOT_CONFIRMED
+  CHECK_FAILED
+}
+
+model TallyVerificationCheck {
+  id          String                   @id @default(uuid()) @db.Uuid
+  attemptId   String                   @db.Uuid
+  actorId     String                   @db.Uuid
+  checkedAt   DateTime                 @default(now())
+  outcome     TallyVerificationOutcome
+  code        String?
+  voucherId   String?
+  attempt     TallyPurchaseAttempt     @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  actor       User                     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([attemptId, checkedAt, id])
+  @@index([actorId])
+}
+
+enum TallySyncJobStatus {
+  QUEUED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  NEEDS_VERIFICATION
+}
+
+model TallySyncJob {
+  id             String             @id @default(uuid()) @db.Uuid
+  invoiceId      String             @db.Uuid
+  actorId        String             @db.Uuid
+  invoiceVersion Int
+  company        String
+  status         TallySyncJobStatus @default(QUEUED)
+  runId          String?            @db.Uuid
+  error          String?
+  createdAt      DateTime           @default(now())
+  startedAt      DateTime?
+  finishedAt     DateTime?
+  invoice        Invoice            @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  actor          User               @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([invoiceId, createdAt, id])
+  @@index([status, id])
 }

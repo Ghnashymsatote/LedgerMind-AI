@@ -27,9 +27,9 @@ export function InvoiceWorkspace({ screen }: { screen: InvoiceScreen }) {
   const user = current.data;
   return (
     <div key={user.id}>
-      {screen.view === "list" && <InvoiceList userId={user.id} />}
+      {screen.view === "list" && <InvoiceList userId={user.id} canViewTally={user.role === "ADMIN"} />}
       {screen.view === "upload" && <InvoiceUploadForm userId={user.id} maxBytes={screen.maxBytes} />}
-      {screen.view === "detail" && <InvoiceDetail userId={user.id} id={screen.id} />}
+      {screen.view === "detail" && <InvoiceDetail userId={user.id} id={screen.id} canExportVoucher={user.role === "ADMIN"} />}
     </div>
   );
 }

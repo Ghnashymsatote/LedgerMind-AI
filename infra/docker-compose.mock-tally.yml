@@ -1,0 +1,22 @@
+services:
+  mock-tally:
+    image: node:24.14.0-bookworm-slim
+    command: ["node", "/demo/mock-tally.mjs"]
+    environment:
+      MOCK_TALLY_HOST: 0.0.0.0
+    volumes:
+      - ../scripts/mock-tally.mjs:/demo/mock-tally.mjs:ro
+  api:
+    environment:
+      TALLY_BASE_URL: http://mock-tally:9000
+      TALLY_COMPANY_NAME: LedgerMind Mock Company
+    depends_on:
+      mock-tally:
+        condition: service_started
+  tally-worker:
+    environment:
+      TALLY_BASE_URL: http://mock-tally:9000
+      TALLY_COMPANY_NAME: LedgerMind Mock Company
+    depends_on:
+      mock-tally:
+        condition: service_started

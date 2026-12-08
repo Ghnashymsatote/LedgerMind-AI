@@ -2,8 +2,10 @@ import { createHash, randomUUID } from "node:crypto";
 import { Prisma, type PrismaClient } from "@ledgermind/database";
 import type { ExtractionClient, ExtractionResult } from "../../lib/extraction-client.js";
 import type { InvoiceStorage } from "../../lib/invoice-storage.js";
+import { activeSyncStatuses } from "../tally-sync/sync-job.service.js";
+import { currentTallyOutcome, type CurrentTallyOutcome } from "../tally-sync/current-outcome.js";
 import { detectFileType, displayFileName } from "./invoice-file.js";
-import type { InvoiceCorrection, InvoiceFilters, InvoiceReview } from "./invoice.schema.js";
+import type { InvoiceCorrection, InvoiceExportFilters, InvoiceFilters, InvoiceReview } from "./invoice.schema.js";
 import { validateForApproval } from "./invoice-validation.js";
 
 const detail = {
@@ -26,6 +28,8 @@ const detail = {
   igstAmount: true,
   totalTax: true,
   invoiceTotal: true,
+  discountAmount: true,
+  roundingAdjustment: true,
   extractionWarnings: true,
   extractionConfidence: true,
   supplier: { select: {
@@ -63,6 +67,42 @@ const detail = {
   },
 } satisfies Prisma.InvoiceSelect;
 
+function invoiceNumberKey(number: string | null) {
+  return number?.normalize("NFKC").trim().toUpperCase() ?? null;
+}
+
+async function reviewDetail(db: Prisma.TransactionClient, id: string) {
+  const row = await db.invoice.findUnique({
+    where: { id }, select: { ...detail, supplierId: true, documentHash: true },
+  });
+  if (!row) return null;
+  const { supplierId, documentHash, ...invoice } = row;
+  if (invoice.status !== "NEEDS_REVIEW") return { ...invoice, duplicateMatches: [] };
+
+  const numberKey = invoiceNumberKey(invoice.invoiceNumber);
+  const candidates: Prisma.InvoiceWhereInput[] = [];
+  if (documentHash) candidates.push({ documentHash });
+  if (numberKey) candidates.push({ supplierId, invoiceNumber: { not: null } });
+  if (!candidates.length) return { ...invoice, duplicateMatches: [] };
+
+  const rows = await db.invoice.findMany({
+    where: { id: { not: id }, OR: candidates },
+    orderBy: invoiceOrder,
+    select: {
+      id: true, supplierId: true, documentHash: true, fileName: true,
+      supplier: { select: { name: true } }, invoiceNumber: true,
+      invoiceDate: true, invoiceTotal: true, currency: true, status: true,
+    },
+  });
+  const matches = rows.flatMap(({ supplierId: otherSupplier, documentHash: otherHash, ...candidate }) => {
+    const sameFile = documentHash !== null && documentHash === otherHash;
+    const sameInvoiceNumber = !!numberKey && supplierId === otherSupplier &&
+      numberKey === invoiceNumberKey(candidate.invoiceNumber);
+    return sameFile || sameInvoiceNumber ? [{ ...candidate, sameFile, sameInvoiceNumber }] : [];
+  });
+  return { ...invoice, duplicateMatches: matches };
+}
+
 const summary = {
   id: true,
   fileName: true,
@@ -82,6 +122,8 @@ const summary = {
 
 
 const money = (value: string | null) => value && /^\d{1,16}(\.\d{1,2})?$/.test(value) ? value : null;
+
+const signedMoney = (value: string | null) => value?.startsWith("-") && money(value.slice(1)) ? value : money(value);
 
 const quantity = (value: string | null) => value && /^\d{1,14}(\.\d{1,4})?$/.test(value) ? value : null;
 
@@ -110,6 +152,8 @@ function extractedData(result: ExtractionResult) {
     igstAmount: money(result.igst_amount.value),
     totalTax: money(result.total_tax.value),
     invoiceTotal: money(result.invoice_total.value),
+    discountAmount: money(result.discount_amount?.value ?? null),
+    roundingAdjustment: signedMoney(result.rounding_adjustment?.value ?? null),
     extractionWarnings: result.warnings,
     extractionConfidence: values(result),
   };
@@ -295,14 +339,23 @@ export function createInvoiceService(db: PrismaClient,
 
         return { 
           outcome: "saved",
-           invoice: await tx.invoice.findUniqueOrThrow({
-             where: { id }, select: detail 
-          }) } as const;
+           invoice: await reviewDetail(tx, id) } as const;
       });
     },
     async review(id: string, actorId: string, input: InvoiceReview) {
       try {
         return await db.$transaction(async (tx) => {
+          if (input.action === "reopen") {
+            await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id}::uuid FOR UPDATE`;
+            const posting = await tx.tallyPurchaseAttempt.findFirst({
+              where: { invoiceId: id, status: { in: ["PENDING", "UNKNOWN", "CREATED"] } }, select: { id: true },
+            });
+            if (posting) return { outcome: "posting" } as const;
+            const job = await tx.tallySyncJob.findFirst({
+              where: { invoiceId: id, status: { in: [...activeSyncStatuses] } }, select: { id: true },
+            });
+            if (job) return { outcome: "posting" } as const;
+          }
           const invoice = await tx.invoice.findUnique({
             where: { id }, include: { supplier: { select: { status: true, taxId: true } }, lines: { orderBy: { position: "asc" } } },
           });
@@ -326,7 +379,7 @@ export function createInvoiceService(db: PrismaClient,
               for await (const chunk of file.stream) hash.update(chunk);
               documentHash = hash.digest("hex");
             }
-            approvedNumberKey = invoice.invoiceNumber!.normalize("NFKC").trim().toUpperCase();
+            approvedNumberKey = invoiceNumberKey(invoice.invoiceNumber);
             const approved = await tx.invoice.findUniqueOrThrow({ where: { id }, select: { ...detail, reviewEvents: false, extractionRuns: false } });
             snapshot = JSON.parse(JSON.stringify(approved)) as Prisma.InputJsonValue;
           }
@@ -344,28 +397,42 @@ export function createInvoiceService(db: PrismaClient,
               reason: input.action === "reject" ? input.reason : undefined, snapshot,
             },
           });
-          return { outcome: "reviewed", invoice: await tx.invoice.findUniqueOrThrow({ where: { id }, select: detail }) } as const;
+          return { outcome: "reviewed", invoice: await reviewDetail(tx, id) } as const;
         });
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return { outcome: "duplicate" } as const;
         throw error;
       }
     },
-    async list({ page, pageSize, search, supplierId, status }: InvoiceFilters) {
-      const where: Prisma.InvoiceWhereInput = {
-        supplierId, status, ...(search && {
-          OR: [
-            { fileName: { contains: search, mode: "insensitive" } }, { supplier: { name: { contains: search, mode: "insensitive" } } },
-          ]
-        })
-      };
-      const [items, total] = await db.$transaction([
-        db.invoice.findMany({ where, select: summary, orderBy: [{ uploadedAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
-        db.invoice.count({ where }),
-      ], { isolationLevel: "RepeatableRead" });
-      return { items, total, page, pageSize };
+    async list({ page, pageSize, search, supplierId, status }: InvoiceFilters, isAdmin: boolean) {
+      const where = invoiceWhere({ search, supplierId, status });
+      return db.$transaction(async (tx) => {
+        const items = await tx.invoice.findMany({
+          where, select: { ...summary, invoiceTotal: true, currency: true },
+          orderBy: invoiceOrder, skip: (page - 1) * pageSize, take: pageSize,
+        });
+        const total = await tx.invoice.count({ where });
+        if (!isAdmin) return { items, total, page, pageSize };
+        const byInvoice = await tallyOutcomes(tx, items);
+        return { items: items.map((invoice) => ({ ...invoice, tally: byInvoice.get(invoice.id) ?? null })), total, page, pageSize };
+      }, { isolationLevel: "RepeatableRead" });
     },
-    detail(id: string) { return db.invoice.findUnique({ where: { id }, select: detail }); },
+    exportRows(filters: InvoiceExportFilters, isAdmin: boolean) {
+      return db.$transaction(async (tx) => {
+        const items = await tx.invoice.findMany({
+          where: invoiceWhere(filters), orderBy: invoiceOrder,
+          select: {
+            id: true, supplier: { select: { name: true } }, invoiceNumber: true,
+            invoiceDate: true, invoiceTotal: true, currency: true, status: true,
+          },
+        });
+        const outcomes = isAdmin ? await tallyOutcomes(tx, items) : undefined;
+        return items.map((item) => ({ ...item, tallyStatus: outcomes?.get(item.id)?.status }));
+      }, { isolationLevel: "RepeatableRead" });
+    },
+    detail(id: string) {
+      return db.$transaction((tx) => reviewDetail(tx, id), { isolationLevel: "RepeatableRead" });
+    },
     async file(id: string) {
       const invoice = await db.invoice.findUnique({ where: { id }, select: { storageKey: true, fileName: true, mimeType: true } });
       if (!invoice) return null;
@@ -373,6 +440,36 @@ export function createInvoiceService(db: PrismaClient,
       return file && { ...file, fileName: invoice.fileName, mimeType: invoice.mimeType };
     },
   };
+}
+
+function invoiceWhere({ search, supplierId, status }: InvoiceExportFilters): Prisma.InvoiceWhereInput {
+  return {
+    supplierId, status, ...(search && {
+      OR: [
+        { fileName: { contains: search, mode: "insensitive" } },
+        { supplier: { name: { contains: search, mode: "insensitive" } } },
+      ],
+    }),
+  };
+}
+
+const invoiceOrder = [{ uploadedAt: "desc" }, { id: "desc" }] satisfies Prisma.InvoiceOrderByWithRelationInput[];
+
+async function tallyOutcomes(tx: Prisma.TransactionClient, items: { id: string; status: string }[]) {
+  const approved = items.filter(({ status }) => status === "APPROVED");
+  const byInvoice = new Map<string, CurrentTallyOutcome>();
+  const batchSize = 1000;
+  for (let offset = 0; offset < approved.length; offset += batchSize) {
+    const ids = approved.slice(offset, offset + batchSize).map(({ id }) => Prisma.sql`${id}::uuid`);
+    const outcomes = await tx.$queryRaw<(CurrentTallyOutcome & { invoiceId: string })[]>`
+      SELECT i.id AS "invoiceId", outcome.*
+      FROM "Invoice" i
+      CROSS JOIN LATERAL (${currentTallyOutcome(Prisma.sql`i.id`, Prisma.sql`i.version`)}) outcome
+      WHERE i.id IN (${Prisma.join(ids)})
+    `;
+    for (const { invoiceId, ...tally } of outcomes) byInvoice.set(invoiceId, tally);
+  }
+  return byInvoice;
 }
 
 export type InvoiceService = ReturnType<typeof createInvoiceService>;

@@ -28,7 +28,7 @@ export function DataTable<T extends { id: string }>({
 
   return (
     <Table aria-label={label} scrollLabel={label + " table area"}>
-      <TableHeader className="bg-muted/40">
+      <TableHeader>
         {table.getHeaderGroups().map((group) => (
           <TableRow key={group.id}>
             {group.headers.map((header) => (

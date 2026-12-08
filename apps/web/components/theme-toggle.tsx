@@ -29,6 +29,7 @@ export function ThemeToggle() {
       <DropdownMenuTrigger asChild>
         <Button
           aria-label="Change color theme"
+          disabled={!hydrated}
           size="icon"
           title="Change color theme"
           type="button"

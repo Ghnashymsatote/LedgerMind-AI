@@ -1,3 +1,5 @@
+import type { SyncStatus } from "@/features/tally/components/sync-status-badge";
+
 export type Invoice = {
   id: string;
   fileName: string;
@@ -28,19 +30,31 @@ export type InvoiceReview =
   | { action: "approve" | "reopen"; version: number }
   | { action: "reject"; version: number; reason: string };
 
+export type InvoiceDuplicateMatch = Pick<Invoice, "id" | "fileName" | "status"> & {
+  supplier: { name: string };
+  invoiceNumber: string | null;
+  invoiceDate: string | null;
+  invoiceTotal: string | null;
+  currency: string;
+  sameFile: boolean;
+  sameInvoiceNumber: boolean;
+};
+
 export type InvoiceDetail = Invoice & {
   version: number;
+  duplicateMatches: InvoiceDuplicateMatch[];
   reviewEvents: InvoiceReviewEvent[];
   invoiceNumber: string | null; invoiceDate: string | null; supplierGstin: string | null;
   buyerName: string | null; buyerGstin: string | null; currency: string;
   taxableAmount: string | null; cgstAmount: string | null; sgstAmount: string | null;
   igstAmount: string | null; totalTax: string | null; invoiceTotal: string | null;
+  discountAmount?: string | null; roundingAdjustment?: string | null;
   extractionWarnings: string[] | null; extractionConfidence: Record<string, number | null> | null;
   lines: InvoiceLine[];
   extractionRuns: Array<{ id: string; status: "PROCESSING" | "SUCCEEDED" | "FAILED"; provider: string | null; model: string | null; error: string | null; startedAt: string; completedAt: string | null }>;
 };
 
-export type InvoiceCorrection = Pick<InvoiceDetail, "invoiceNumber" | "supplierGstin" | "buyerName" | "buyerGstin" | "currency" | "taxableAmount" | "cgstAmount" | "sgstAmount" | "igstAmount" | "totalTax" | "invoiceTotal" | "lines"> & { invoiceDate: string | null };
+export type InvoiceCorrection = Pick<InvoiceDetail, "invoiceNumber" | "supplierGstin" | "buyerName" | "buyerGstin" | "currency" | "taxableAmount" | "cgstAmount" | "sgstAmount" | "igstAmount" | "totalTax" | "invoiceTotal" | "discountAmount" | "roundingAdjustment" | "lines"> & { invoiceDate: string | null };
 
 export type InvoiceFilters = {
   page: number;
@@ -50,7 +64,13 @@ export type InvoiceFilters = {
   status: "" | Invoice["status"];
 };
 
-export type InvoicePage = { items: Invoice[]; total: number; page: number; pageSize: number };
+export type InvoiceListItem = Invoice & {
+  invoiceTotal: string | null;
+  currency: string;
+  tally?: { jobId: string | null; status: SyncStatus } | null;
+};
+
+export type InvoicePage = { items: InvoiceListItem[]; total: number; page: number; pageSize: number };
 
 export type InvoiceScreen =
   | { view: "list" }

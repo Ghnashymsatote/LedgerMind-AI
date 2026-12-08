@@ -47,6 +47,8 @@ class InvoiceExtraction(BaseModel):
     igst_amount: ExtractedValue = Field(default_factory=ExtractedValue)
     total_tax: ExtractedValue = Field(default_factory=ExtractedValue)
     invoice_total: ExtractedValue = Field(default_factory=ExtractedValue)
+    discount_amount: ExtractedValue = Field(default_factory=ExtractedValue)
+    rounding_adjustment: ExtractedValue = Field(default_factory=ExtractedValue)
     lines: list[InvoiceLineExtraction] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
 
@@ -84,12 +86,14 @@ class GeminiExtractionProvider:
             "Extract the Indian GST invoice into the supplied JSON schema. Never infer or calculate a missing "
             "document value. Use null for absent/unclear values and add a warning. Decimal values must be plain "
             "base-10 strings without currency symbols. Dates must be YYYY-MM-DD. Include GSTIN, HSN/SAC, taxable "
-            f"amounts, CGST, SGST and IGST. Expected supplier context: {supplier_name or 'unknown'}."
+            "amounts, CGST, SGST and IGST. Extract discount_amount only when explicitly applied after GST as a positive amount. "
+            "Extract rounding_adjustment with its printed sign. Do not infer either adjustment. "
+            f"Expected supplier context: {supplier_name or 'unknown'}."
         )
         response = await self.client.aio.models.generate_content(
             model=self.model,
             contents=[types.Part.from_bytes(data=content, mime_type=mime_type), prompt],
-            config=types.GenerateContentConfig(response_mime_type="application/json", response_schema=InvoiceExtraction),
+            config=types.GenerateContentConfig(response_mime_type="application/json", response_json_schema=InvoiceExtraction.model_json_schema()),
         )
         if not response.text:
             raise RuntimeError("Gemini returned an empty extraction")

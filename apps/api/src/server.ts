@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createApp } from "./app.js";
 import { createLocalInvoiceStorage } from "./lib/invoice-storage.js";
 import { createExtractionClient } from "./lib/extraction-client.js";
+import { createTallyRuntime } from "./modules/tally/purchase-runtime.js";
+import { createTallySyncJobs } from "./modules/tally-sync/sync-job.service.js";
 
 const environmentSchema = z.object({
   DATABASE_URL: z.url({ protocol: /^postgres(?:ql)?$/ }),
@@ -30,12 +32,16 @@ function validateEnvironment() {
 const environment = validateEnvironment();
 const db = new PrismaClient({ datasourceUrl: environment.DATABASE_URL });
 const invoiceStorage = createLocalInvoiceStorage(environment.INVOICE_STORAGE_DIR);
+const { tally, exportVoucher, posting } = createTallyRuntime(db);
 
 const app = createApp(
   () => db.$queryRaw`SELECT 1`,
   {
     db,
     origin: environment.APP_ORIGIN.origin,
+    tally,
+    exportVoucher,
+    purchaseSync: createTallySyncJobs(db, posting),
     invoices: {
       storage: invoiceStorage,
       maxBytes: environment.INVOICE_MAX_FILE_BYTES,

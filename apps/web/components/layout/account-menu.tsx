@@ -20,13 +20,13 @@ export function AccountMenu({ user }: { user: CurrentUser }) {
         <SidebarMenuItem>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <SidebarMenuButton aria-label={`Open account menu for ${user.email}`} className="h-12 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground" tooltip="Account menu">
-                <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-xs font-semibold text-primary-foreground" aria-hidden="true">{initials(user.email)}</span>
-                <span className="grid min-w-0 flex-1 text-left text-sm leading-tight">
+              <SidebarMenuButton aria-label={`Open account menu for ${user.email}`} className="h-11 rounded-lg px-1.5 data-[state=open]:bg-sidebar-accent data-[state=open]:text-sidebar-accent-foreground group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0" tooltip="Account menu">
+                <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-xs font-semibold text-accent-foreground" aria-hidden="true">{initials(user.email)}</span>
+                <span className="grid min-w-0 flex-1 text-left text-xs leading-tight group-data-[collapsible=icon]:hidden">
                   <span className="truncate font-medium">{user.email}</span>
-                  <span className="truncate text-xs text-muted-foreground">{user.role === "ADMIN" ? "Administrator" : "Operator"}</span>
+                  <span className="truncate text-xs text-sidebar-muted">{user.role === "ADMIN" ? "Administrator" : "Operator"}</span>
                 </span>
-                <ChevronsUpDown className="ml-auto size-4" />
+                <ChevronsUpDown aria-hidden="true" className="ml-auto size-4 text-sidebar-muted group-data-[collapsible=icon]:hidden" />
               </SidebarMenuButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent className="w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg" side={isMobile ? "bottom" : "right"} align="end" sideOffset={4}>

@@ -2,7 +2,7 @@
 
 Project Definition & Implementation Blueprint \| Version 1.0 \| 22 November 2026
 
-Status: Agreed project direction; implementation has not started. This document is the baseline scope for development in VS Code.
+Status: Baseline MVP scope. The current implementation is documented in the README.
 
 ## 1. Executive summary
 
@@ -166,9 +166,10 @@ Target ₹0 development cost: run Docker Compose locally; use open-source Postgr
 | 1. Business skeleton | Login, suppliers, invoice upload/list/detail, basic statuses; tests. |
 | 2. AI extraction | FastAPI endpoint, Gemini adapter, Pydantic schema, review UI; evaluation fixtures. |
 | 3. Approval | Deterministic totals, duplicate detection, versioned review, approval and audit. |
-| 4. Tally mock sync | XML adapter, BullMQ worker, simulator, retry/reconciliation tests and monitor UI. |
+| 4.1. TallyPrime discovery | Read-only XML connection check and company-scoped ledger discovery, admin settings, and supplier mapping picker. |
+| 4.2. Tally background sync | Voucher XML adapter, PostgreSQL job history, BullMQ worker, and mock posting and recovery tests. The Sync Monitor follows the backend milestone. |
 | 5. Polish and demo | E2E workflow, error scenarios, docs, screenshots, architecture explanation, demo deployment if affordable. |
-| 6. Optional extensions | RAG/MCP/real Tally verification/Kafka only after MVP completion. |
+| 6. Optional extensions | RAG, MCP, real Tally voucher posting verification, and Kafka after MVP completion. |
 
 MVP done when a user can upload an invoice, review/correct extracted fields, approve it, simulate a successful and failed sync, retry safely, and inspect a complete audit trail. Automated tests must cover duplicate invoice and duplicate sync cases.
 

@@ -51,6 +51,7 @@ test("theme selector is keyboard accessible and hydrates without errors", async 
 
   await page.goto("/login");
   const toggle = page.getByRole("button", { name: "Change color theme" });
+  await expect(toggle).toBeEnabled();
   await toggle.focus();
   await page.keyboard.press("Enter");
 

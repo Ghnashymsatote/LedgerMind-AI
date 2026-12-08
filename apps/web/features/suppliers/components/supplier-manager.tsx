@@ -67,10 +67,10 @@ function SupplierWorkspace({ user }: { user: CurrentUser }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Suppliers" description="Manage supplier records and maintain the accounting ledger mappings used for invoice processing."
+      <PageHeader title="Suppliers" description="Manage supplier records and their Tally ledger mappings."
         action={admin && <Button onClick={openCreate} disabled={disabled}><Plus />Add Supplier</Button>} />
 
-      {notice && <div className="flex items-center gap-2 rounded-lg border border-emerald-600/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-800 dark:text-emerald-300" role="status"><CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />{notice}</div>}
+      {notice && <div className="flex items-center gap-2 rounded-lg border bg-success-muted px-4 py-3 text-sm text-success" role="status"><CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />{notice}</div>}
       {list.isPending && <SupplierTableSkeleton />}
       {list.isError && (
         <Alert variant="destructive"><AlertCircle /><AlertTitle>Suppliers could not be loaded</AlertTitle><AlertDescription><p>{list.error.message}</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void list.refetch()} disabled={list.isFetching}><RefreshCw className={list.isFetching ? "animate-spin" : undefined} />Try again</Button></AlertDescription></Alert>
@@ -86,7 +86,7 @@ function SupplierWorkspace({ user }: { user: CurrentUser }) {
                 <div className="p-4"><Alert variant="destructive"><AlertCircle /><AlertTitle>Supplier could not be loaded</AlertTitle><AlertDescription><p>{detail.error.message}</p><Button type="button" variant="outline" size="sm" className="mt-3" onClick={() => void detail.refetch()} disabled={detail.isFetching}>Try again</Button></AlertDescription></Alert></div>
               ) : <SupplierFormSkeleton />
             ) : (
-              <SupplierForm key={editing ?? "create"} supplier={editing ? detail.data : undefined} disabled={disabled} formError={formError} onSave={save} onCancel={() => changeSheetOpen(false)} />
+                <SupplierForm key={editing ?? "create"} userId={user.id} supplier={editing ? detail.data : undefined} disabled={disabled} formError={formError} onSave={save} onCancel={() => changeSheetOpen(false)} />
             )}
           </SheetContent>
         </Sheet>

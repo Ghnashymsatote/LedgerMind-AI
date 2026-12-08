@@ -14,7 +14,7 @@ type Line = Taxes & {
 };
 
 const taxKeys = ["cgstAmount", "sgstAmount", "igstAmount"] as const;
-const exact = (amount: Amount) => new ExactDecimal(amount?.toString() ?? "0");
+const exact = (amount: Amount | undefined) => new ExactDecimal(amount?.toString() ?? "0");
 const tax = (amounts: Taxes) => taxKeys.reduce((sum, key) => sum.plus(exact(amounts[key])), exact(null));
 
 export function validateForApproval(invoice: Taxes & {
@@ -26,6 +26,8 @@ export function validateForApproval(invoice: Taxes & {
   taxableAmount: Amount;
   totalTax: Amount;
   invoiceTotal: Amount;
+  discountAmount?: Amount;
+  roundingAdjustment?: Amount;
   lines: Line[];
 }) {
   const issues: string[] = [];
@@ -41,8 +43,14 @@ export function validateForApproval(invoice: Taxes & {
     issues.push("Enter the taxable amount, total tax and invoice total. Use zero for untaxed invoices.");
   }
   if (!tax(invoice).equals(exact(invoice.totalTax))) issues.push("Total tax must equal CGST, SGST and IGST combined.");
-  if (!exact(invoice.taxableAmount).plus(tax(invoice)).equals(exact(invoice.invoiceTotal))) {
-    issues.push("Invoice total must equal taxable amount plus total tax.");
+  const subtotal = exact(invoice.taxableAmount).plus(tax(invoice));
+  const discount = exact(invoice.discountAmount);
+  const rounding = exact(invoice.roundingAdjustment);
+  if (discount.lt(0) || discount.gt(subtotal)) issues.push("The after-tax discount must be between zero and the subtotal.");
+  if (!subtotal.minus(discount).plus(rounding).equals(exact(invoice.invoiceTotal)) || exact(invoice.invoiceTotal).lt(0)) {
+    issues.push(discount.isZero() && rounding.isZero()
+      ? "Invoice total must equal taxable amount plus total tax."
+      : "Invoice total must equal taxable amount plus tax, less the after-tax discount, plus round-off.");
   }
   if (!invoice.lines.length) issues.push("Add at least one line item.");
 
@@ -70,7 +78,7 @@ export function validateForApproval(invoice: Taxes & {
       invoice.lines.reduce((total, line) => total.plus(exact(line[key])), exact(null));
     if (!sum("taxableAmount").equals(exact(invoice.taxableAmount))) issues.push("Line taxable amounts must add up to the invoice taxable amount.");
     if (taxKeys.some((key) => !sum(key).equals(exact(invoice[key])))) issues.push("Line tax components must add up to their invoice totals.");
-    if (!sum("totalAmount").equals(exact(invoice.invoiceTotal))) issues.push("Line totals must add up to the invoice total.");
+    if (!sum("totalAmount").equals(subtotal)) issues.push("Line totals must add up to taxable amount plus tax, before invoice adjustments.");
   }
   return issues;
 }

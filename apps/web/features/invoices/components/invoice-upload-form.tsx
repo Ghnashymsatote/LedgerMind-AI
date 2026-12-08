@@ -1,9 +1,10 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, ArrowUpRight, Upload } from "lucide-react";
+import { ArrowLeft, Files, Upload } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import type { z } from "zod";
 import { Alert, AlertDescription } from "@ledgermind/ui/components/alert";
@@ -11,14 +12,27 @@ import { Button } from "@ledgermind/ui/components/button";
 import { Card, CardContent, CardFooter, CardHeader } from "@ledgermind/ui/components/card";
 import { FileUpload } from "@ledgermind/ui/components/file-upload";
 import { Label } from "@ledgermind/ui/components/label";
-import { NativeSelect } from "@ledgermind/ui/components/native-select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@ledgermind/ui/components/select";
 import { PageHeader } from "@ledgermind/ui/components/page-header";
 import { useSuppliers } from "@/features/suppliers/hooks/use-suppliers";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { useUploadInvoice } from "../hooks/use-upload-invoice";
 import { invoiceFileAccept, uploadSchema, validateInvoiceFile } from "../schemas/upload.schema";
+import { BulkInvoiceUpload } from "./bulk-invoice-upload";
 
 export function InvoiceUploadForm({ userId, maxBytes }: { userId: string; maxBytes: number }) {
+  const [bulk, setBulk] = useState(false);
+  if (bulk) return (
+    <div className="mx-auto w-full max-w-3xl space-y-4">
+      <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href="/invoices"><ArrowLeft />Back to invoices</Link></Button>
+      <PageHeader title="Upload invoices" description="Upload multiple documents for the same supplier." />
+      <BulkInvoiceUpload userId={userId} maxBytes={maxBytes} onBack={() => setBulk(false)} />
+    </div>
+  );
+  return <SingleInvoiceUpload userId={userId} maxBytes={maxBytes} onBulk={() => setBulk(true)} />;
+}
+
+function SingleInvoiceUpload({ userId, maxBytes, onBulk }: { userId: string; maxBytes: number; onBulk: () => void }) {
   const router = useRouter();
   const hydrated = useHydrated();
   const suppliers = useSuppliers(userId);
@@ -34,11 +48,12 @@ export function InvoiceUploadForm({ userId, maxBytes }: { userId: string; maxByt
   return (
     <div className="mx-auto w-full max-w-2xl space-y-4">
       <Button asChild variant="ghost" size="sm" className="-ml-2 text-muted-foreground"><Link href="/invoices"><ArrowLeft />Back to invoices</Link></Button>
-      <PageHeader title="Upload invoice" description="Choose the supplier and attach the original document for extraction." />
+      <PageHeader title="Upload invoice" description="Choose the supplier and attach the original document for extraction."
+        action={<Button type="button" variant="outline" disabled={upload.isPending || upload.isSuccess} onClick={onBulk}><Files aria-hidden="true" />Bulk upload</Button>} />
       <form method="post" encType="multipart/form-data" noValidate aria-busy={upload.isPending}
         onSubmit={handleSubmit((data) => upload.mutate(data, { onSuccess: (invoice) => router.push(`/invoices/${invoice.id}`) }))}>
         <Card className="gap-0 overflow-hidden py-0">
-          <CardHeader className="border-b py-4"><h2 className="text-sm font-semibold">Invoice document</h2></CardHeader>
+          <CardHeader className="border-b py-4"><h2 className="font-semibold tracking-tight">Invoice document</h2></CardHeader>
           <CardContent className="space-y-4 py-5">
             {suppliers.isPending && <p role="status" className="text-sm text-muted-foreground">Loading suppliers...</p>}
             {suppliers.isError && (
@@ -51,10 +66,14 @@ export function InvoiceUploadForm({ userId, maxBytes }: { userId: string; maxByt
             <div className="grid gap-2">
               <Label htmlFor="upload-supplier">Supplier</Label>
               <Controller name="supplierId" control={control} render={({ field }) => (
-                <NativeSelect {...field} id="upload-supplier" disabled={disabled} aria-invalid={!!errors.supplierId}>
-                  <option value="">Select a supplier</option>
-                  {suppliers.data?.map((supplier) => <option key={supplier.id} value={supplier.id}>{supplier.name}</option>)}
-                </NativeSelect>
+                <Select name={field.name} value={field.value} onValueChange={field.onChange} disabled={disabled}>
+                  <SelectTrigger id="upload-supplier" ref={field.ref} onBlur={field.onBlur} aria-invalid={!!errors.supplierId} className="w-full">
+                    <SelectValue placeholder="Select a supplier" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {suppliers.data?.map((supplier) => <SelectItem key={supplier.id} value={supplier.id}>{supplier.name}</SelectItem>)}
+                  </SelectContent>
+                </Select>
               )} />
             </div>
             <div className="grid gap-2">
@@ -67,6 +86,7 @@ export function InvoiceUploadForm({ userId, maxBytes }: { userId: string; maxByt
               )} />
             </div>
             {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+            {upload.isPending && <p role="status" className="text-sm text-muted-foreground">Uploading and extracting the invoice…</p>}
           </CardContent>
           <CardFooter className="justify-end gap-2 border-t bg-muted/25 py-3">
             <Button asChild variant="ghost"><Link href="/invoices">Cancel</Link></Button>
@@ -74,7 +94,6 @@ export function InvoiceUploadForm({ userId, maxBytes }: { userId: string; maxByt
           </CardFooter>
         </Card>
       </form>
-      <p className="flex items-center gap-2 text-xs text-muted-foreground"><ArrowUpRight className="size-3.5" />After upload, review the extracted fields alongside the source file.</p>
     </div>
   );
 }

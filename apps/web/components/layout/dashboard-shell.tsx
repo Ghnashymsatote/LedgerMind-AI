@@ -1,4 +1,3 @@
-import { GeistSans } from "geist/font/sans";
 import type { ReactNode } from "react";
 import { DashboardLayout } from "@ledgermind/ui/components/dashboard-layout";
 import { AppHeader } from "@/components/layout/app-header";
@@ -11,7 +10,7 @@ export function DashboardShell({ user, defaultOpen, children }: {
   children: ReactNode;
 }) {
   return (
-    <DashboardLayout className={GeistSans.variable} defaultOpen={defaultOpen} sidebar={<AppSidebar user={user} />} header={<AppHeader />}>
+    <DashboardLayout defaultOpen={defaultOpen} sidebar={<AppSidebar user={user} />} header={<AppHeader />}>
       {children}
     </DashboardLayout>
   );

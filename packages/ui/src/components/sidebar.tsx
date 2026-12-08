@@ -22,6 +22,7 @@ type SidebarContextValue = {
   openMobile: boolean;
   setOpenMobile: (open: boolean) => void;
   isMobile: boolean;
+  viewportReady: boolean;
   toggleSidebar: () => void;
 };
 
@@ -35,7 +36,9 @@ function useSidebar() {
 
 function SidebarProvider({ defaultOpen = true, open: openProp, onOpenChange, className, style, children, ...props }:
   React.ComponentProps<"div"> & { defaultOpen?: boolean; open?: boolean; onOpenChange?: (open: boolean) => void }) {
-  const isMobile = useIsMobile();
+  const mobile = useIsMobile();
+  const viewportReady = mobile !== undefined;
+  const isMobile = mobile === true;
   const [openMobile, setOpenMobile] = React.useState(false);
   const [uncontrolledOpen, setUncontrolledOpen] = React.useState(defaultOpen);
   const open = openProp ?? uncontrolledOpen;
@@ -44,7 +47,11 @@ function SidebarProvider({ defaultOpen = true, open: openProp, onOpenChange, cla
     if (openProp === undefined) setUncontrolledOpen(value);
     document.cookie = `${SIDEBAR_COOKIE_NAME}=${value}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}; SameSite=Lax`;
   }, [onOpenChange, openProp]);
-  const toggleSidebar = React.useCallback(() => isMobile ? setOpenMobile((value) => !value) : setOpen(!open), [isMobile, open, setOpen]);
+  const toggleSidebar = React.useCallback(() => {
+    if (!viewportReady) return;
+    if (isMobile) setOpenMobile((value) => !value);
+    else setOpen(!open);
+  }, [viewportReady, isMobile, open, setOpen]);
 
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -58,8 +65,8 @@ function SidebarProvider({ defaultOpen = true, open: openProp, onOpenChange, cla
   }, [toggleSidebar]);
 
   const value = React.useMemo<SidebarContextValue>(() => ({
-    state: open ? "expanded" : "collapsed", open, setOpen, openMobile, setOpenMobile, isMobile, toggleSidebar,
-  }), [open, setOpen, openMobile, isMobile, toggleSidebar]);
+    state: open ? "expanded" : "collapsed", open, setOpen, openMobile, setOpenMobile, isMobile, viewportReady, toggleSidebar,
+  }), [open, setOpen, openMobile, isMobile, viewportReady, toggleSidebar]);
 
   return (
     <SidebarContext.Provider value={value}>
@@ -114,9 +121,9 @@ function Sidebar({ side = "left", variant = "sidebar", collapsible = "offcanvas"
   );
 }
 
-function SidebarTrigger({ className, onClick, ...props }: React.ComponentProps<typeof Button>) {
-  const { toggleSidebar } = useSidebar();
-  return <Button data-sidebar="trigger" variant="ghost" size="icon" className={cn("size-8", className)} onClick={(event) => { onClick?.(event); toggleSidebar(); }} {...props}><PanelLeftIcon /><span className="sr-only">Toggle sidebar</span></Button>;
+function SidebarTrigger({ className, onClick, disabled, ...props }: React.ComponentProps<typeof Button>) {
+  const { toggleSidebar, viewportReady } = useSidebar();
+  return <Button data-sidebar="trigger" variant="ghost" size="icon" disabled={!viewportReady || disabled} className={cn("size-8", className)} onClick={(event) => { onClick?.(event); toggleSidebar(); }} {...props}><PanelLeftIcon /><span className="sr-only">Toggle sidebar</span></Button>;
 }
 
 function SidebarRail({ className, ...props }: React.ComponentProps<"button">) {

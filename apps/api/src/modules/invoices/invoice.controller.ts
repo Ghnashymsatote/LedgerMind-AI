@@ -1,7 +1,28 @@
 import { pipeline } from "node:stream/promises";
 import type { Request, Response } from "express";
-import { fileOptions, invoiceCorrection, invoiceFilters, invoiceId, invoiceReview, uploadFields } from "./invoice.schema.js";
+import { fileOptions, invoiceCorrection, invoiceExportFilters, invoiceFilters, invoiceId, invoiceReview, uploadFields } from "./invoice.schema.js";
 import type { InvoiceService } from "./invoice.service.js";
+import { invoicesCsv } from "./invoice-csv.js";
+
+const fieldLabels: Record<string, string> = {
+  supplierGstin: "Supplier GSTIN", buyerGstin: "Buyer GSTIN", hsnSac: "HSN/SAC",
+  cgstAmount: "CGST", sgstAmount: "SGST", igstAmount: "IGST",
+  taxRate: "Tax %", totalAmount: "Total", taxableAmount: "Taxable amount",
+  invoiceNumber: "Invoice number", invoiceDate: "Invoice date", buyerName: "Buyer name",
+  totalTax: "Total tax", invoiceTotal: "Invoice total", discountAmount: "After-tax discount", roundingAdjustment: "Round-off", unitPrice: "Unit price",
+  quantity: "Qty", description: "Description", currency: "Currency", lines: "Line items",
+  version: "Invoice version",
+};
+
+function correctionError(path: readonly PropertyKey[], message: string) {
+  const [field, index, lineField] = path;
+  if (field === "lines" && typeof index === "number") {
+    const label = typeof lineField === "string" ? fieldLabels[lineField] : undefined;
+    return label ? `Line ${index + 1} · ${label}: ${message}` : `Line ${index + 1}: ${message}`;
+  }
+  const label = typeof field === "string" ? fieldLabels[field] : undefined;
+  return label ? `${label}: ${message}` : "Check the invoice fields and try again.";
+}
 
 export function createInvoiceController(invoices: InvoiceService, maxBytes: number) {
   return {
@@ -32,7 +53,7 @@ export function createInvoiceController(invoices: InvoiceService, maxBytes: numb
         response.status(400).json({ error: "Enter valid invoice filters and pagination." });
         return;
       }
-      response.json(await invoices.list(filters.data));
+      response.json(await invoices.list(filters.data, response.locals.user.role === "ADMIN"));
     },
 
     async detail(request: Request<{ id: string }>, response: Response) {
@@ -43,6 +64,18 @@ export function createInvoiceController(invoices: InvoiceService, maxBytes: numb
         return;
       }
       response.json(invoice);
+    },
+
+    async exportCsv(request: Request, response: Response) {
+      const filters = invoiceExportFilters.safeParse(request.query);
+      if (!filters.success) {
+        response.status(400).json({ error: "Enter valid invoice filters." });
+        return;
+      }
+      const isAdmin = response.locals.user.role === "ADMIN";
+      const rows = await invoices.exportRows(filters.data, isAdmin);
+      response.attachment("invoices.csv").type("text/csv").set("Cache-Control", "private, no-store")
+        .send(invoicesCsv(rows, isAdmin));
     },
 
     async retry(request: Request<{ id: string }>, response: Response) {
@@ -58,7 +91,11 @@ export function createInvoiceController(invoices: InvoiceService, maxBytes: numb
       const id = invoiceId.safeParse(request.params.id);
       const body = invoiceCorrection.safeParse(request.body);
       if (!id.success) { response.status(404).json({ error: "Invoice not found." }); return; }
-      if (!body.success) { response.status(400).json({ error: "Check the invoice fields and decimal formats." }); return; }
+      if (!body.success) {
+        const issue = body.error.issues[0];
+        response.status(400).json({ error: correctionError(issue.path, issue.message) });
+        return;
+      }
       const result = await invoices.save(id.data, response.locals.user.id, body.data);
       if (result.outcome === "missing") response.status(404).json({ error: "Invoice not found." });
       else if (result.outcome === "conflict") response.status(409).json({ error: "This invoice changed or is no longer open for editing. Reload it and try again." });
@@ -72,6 +109,7 @@ export function createInvoiceController(invoices: InvoiceService, maxBytes: numb
       if (!body.success) { response.status(400).json({ error: "Enter a valid review action, version and rejection reason when required." }); return; }
       const result = await invoices.review(id.data, response.locals.user.id, body.data);
       switch (result.outcome) {
+        case "posting": response.status(409).json({ error: "This invoice has a queued, completed, or unresolved Tally submission and cannot be reopened." }); break;
         case "missing": response.status(404).json({ error: "Invoice not found." }); break;
         case "conflict": response.status(409).json({ error: "This invoice changed or the review action is no longer available. Reload it and try again." }); break;
         case "duplicate": response.status(409).json({ error: "An approved invoice already uses this supplier and invoice number, or contains the same file." }); break;

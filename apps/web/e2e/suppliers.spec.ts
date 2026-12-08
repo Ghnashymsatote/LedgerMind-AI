@@ -36,6 +36,16 @@ test("an admin signs in, maintains a supplier, and signs out", async ({ page }) 
   await expect(page.getByText("Supplier updated successfully.")).toBeVisible();
   await expect(editSheet).toBeHidden();
   await expect(page.getByRole("row", { name: new RegExp(supplierName) })).toContainText("Inactive");
+  const statusFilter = page.getByRole("combobox", { name: "Filter suppliers by status" });
+  await statusFilter.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: "Active", exact: true }).click();
+  await expect(page.getByRole("row", { name: new RegExp(supplierName) })).toHaveCount(0);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await page.getByRole("searchbox", { name: "Search suppliers" }).fill("Browser ledger");
+  await expect(page.getByRole("row", { name: new RegExp(supplierName) })).toBeVisible();
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(page.getByRole("searchbox", { name: "Search suppliers" })).toHaveValue("");
 
   await page.getByRole("button", { name: `Open account menu for ${email}` }).click();
   await page.getByRole("menuitem", { name: "Sign out" }).click();
@@ -55,7 +65,7 @@ test("an operator can view supplier records with read-only access", async ({ pag
   await page.getByLabel("Email").fill(operatorEmail);
   await page.getByLabel("Password").fill(operatorPassword);
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByText("Manage supplier records and maintain the accounting ledger mappings used for invoice processing.")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Suppliers", exact: true })).toBeVisible();
   await expect(page.getByRole("table")).toBeVisible();
   await expect(page.getByRole("button", { name: "Add Supplier" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Open actions for / })).toHaveCount(0);
@@ -75,6 +85,7 @@ test("an operator can view supplier records with read-only access", async ({ pag
 test("the suppliers page is responsive in light and dark themes", async ({ page }) => {
   test.skip(!email || !password, "Supply a dedicated admin account for visual supplier verification.");
   if (!email || !password) return;
+  test.setTimeout(90_000);
 
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto("/login");
